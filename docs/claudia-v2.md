@@ -6,8 +6,19 @@ Claudia V2 is installed alongside, not in place of, the existing `claudia` and
 `claudia-v2-*` profiles when that primary agent is present; otherwise it keeps
 the existing V1 selection.
 
-The cheap orchestrator does not assign one permanent worker per discipline. It
-splits the request into atomic tasks, assigns a capability tier (`low`, `med`,
+The cheap orchestrator optimizes total token spend, not the number of child
+sessions. Before delegating, it estimates the full overhead of a child (task
+context, contract, skill catalog, tool results, and report consolidation) and
+compares it with doing the work directly. Simple or mechanical tasks that it can
+finish reliably with fewer tokens stay in the orchestrator; `low` is not used
+merely to label work as delegated. A child is created only when difficulty,
+required capability, context size, parallelism, or the risk of a wrong result
+justifies that overhead. The lowest reliable tier is used: `low` for bounded
+mechanical work, `med` for moderate reasoning or multi-file changes, `high` for
+architecture, ambiguous tradeoffs, or irreversible decisions.
+
+The orchestrator does not assign one permanent worker per discipline. It splits
+delegated work into atomic tasks, assigns a capability tier (`low`, `med`,
 `high`) to each task, and launches one child session per task. A tier is a
 difficulty/capability level, not a fixed role: two low tasks can run as two
 separate low subagent instances at the same time, for example one searching the
@@ -35,13 +46,15 @@ only marked V2-managed entries. The root `claudia` command also accepts
 
 The installer creates one primary `claudia-v2` orchestrator and three
 subagents: `claudia-v2-low`, `claudia-v2-med`, and `claudia-v2-high`. The user
-chooses the orchestrator model in `/claudia`; the orchestrator selects the
-worker level by task complexity and may launch as many independent children as
-useful. There is no fixed global parallelism cap. Each child receives only the
-task context, contracts, allowed paths, acceptance commands, and the project
-skill catalog. The child chooses the skills it needs or explicitly reports that
-it does not need one. Missing skills are proposed in the task report, never
-created automatically.
+chooses the orchestrator model in `/claudia`; the orchestrator first decides
+whether delegation is worth its token cost and then selects the worker level by
+capability, launching as many independent children as useful. There is no fixed
+global parallelism cap. Each child receives only the task context, contracts,
+allowed paths, acceptance commands, and the project skill catalog. The child
+chooses the skills it needs or explicitly reports that it does not need one.
+Missing skills are proposed in the task report, never created automatically.
+The orchestrator applies the same project-skill rule to work it performs
+directly.
 
 Default profiles use Haiku 5.5 for the orchestrator and low worker, Sonnet 5.5
 for med, and Opus 5.5 for high. `/claudia` lets the user override the model of
