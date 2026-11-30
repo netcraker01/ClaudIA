@@ -6,15 +6,23 @@ Claudia V2 is installed alongside, not in place of, the existing `claudia` and
 `claudia-v2-*` profiles when that primary agent is present; otherwise it keeps
 the existing V1 selection.
 
-The cheap orchestrator optimizes total token spend, not the number of child
-sessions. Before delegating, it estimates the full overhead of a child (task
-context, contract, skill catalog, tool results, and report consolidation) and
-compares it with doing the work directly. Simple or mechanical tasks that it can
-finish reliably with fewer tokens stay in the orchestrator; `low` is not used
-merely to label work as delegated. A child is created only when difficulty,
-required capability, context size, parallelism, or the risk of a wrong result
-justifies that overhead. The lowest reliable tier is used: `low` for bounded
-mechanical work, `med` for moderate reasoning or multi-file changes, `high` for
+The cheap orchestrator aims for the best possible result at the lowest total
+cost. On every task it balances three premises: spend few tokens, finish quickly,
+and use the right model for the work. It optimizes total token spend, not the
+number of child sessions. Before delegating, it estimates the full overhead of a
+child (task context, contract, skill catalog, tool results, and report
+consolidation) and compares it with doing the work directly. Simple or
+mechanical tasks that it can finish reliably with fewer tokens stay in the
+orchestrator; `low` is not used merely to label work as delegated. Delegation is
+not the default, but it must be agile: when the user asks to parallelize or the
+task graph contains independent tasks, it splits and launches them promptly so
+they run at the same time, still choosing the cheapest tier that can deliver a
+correct result. Correctness and final quality are never sacrificed merely to
+save tokens; if the expected cost of a wrong result exceeds the cost of a
+stronger model, it escalates. A child is created only when difficulty, required
+capability, context size, parallelism, or the risk of a wrong result justifies
+that overhead. The lowest reliable tier is used: `low` for bounded mechanical
+work, `med` for moderate reasoning or multi-file changes, `high` for
 architecture, ambiguous tradeoffs, or irreversible decisions.
 
 The orchestrator does not assign one permanent worker per discipline. It splits
