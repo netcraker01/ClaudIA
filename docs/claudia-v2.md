@@ -34,6 +34,14 @@ web and another creating images, as long as their scopes do not interfere.
 There is no fixed global parallelism limit; the orchestrator creates as many
 children as the dependency graph and non-interference allow.
 
+Background work is used with judgment, not reflexively. The orchestrator sets
+`background: true` on `shell` only for genuinely long-running independent
+commands, uses `execute` Code Mode to batch independent tool calls, and relies
+on subagent calls already running in the background. It starts background work
+only when it can keep coordinating other useful work, collects results from
+completion notifications instead of polling or duplicating tasks, and avoids
+backgrounding trivial or blocking commands or creating hidden state races.
+
 V2 agent objects use OpenCode's current `agents` config shape: `mode`,
 `model`, `system`, and `permissions` as ordered `{ action, resource, effect }`
 rules. The primary permits only the V2 `subagent` resource namespace; low/med/
