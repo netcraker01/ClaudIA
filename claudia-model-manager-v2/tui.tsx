@@ -9,6 +9,11 @@ const configPath = path.join(os.homedir(), ".config", "opencode", "opencode.json
 const profilesDir = path.join(os.homedir(), ".config", "opencode", "profiles")
 const claudiaVersion = readInstalledVersion()
 const prefix = "claudia-"
+const v2Prefix = "claudia-v2-"
+const namesV2 = () => Object.hasOwn(readConfig().agents || {}, "claudia-v2")
+const agentPrefix = () => namesV2() ? v2Prefix : prefix
+const profilePrefix = () => namesV2() ? "claudia-v2-" : prefix
+const primaryName = () => namesV2() ? "claudia-v2" : "claudia"
 const assignment = (value: any) => {
   const raw = typeof value === "string" ? value : value?.model || ""
   const split = raw.lastIndexOf("#")
@@ -24,11 +29,13 @@ let refreshIndicator = () => {}
 
 function listAgents() {
   const config = readConfig()
-  return Object.entries(config.agents || {}).filter(([name, value]: [string, any]) => name.startsWith(prefix) && value?.mode === "subagent").map(([name, value]: [string, any]) => ({ name, config: value })).sort((a, b) => a.name.localeCompare(b.name))
+  const selectedPrefix = Object.hasOwn(config.agents || {}, "claudia-v2") ? v2Prefix : prefix
+  return Object.entries(config.agents || {}).filter(([name, value]: [string, any]) => name.startsWith(selectedPrefix) && value?.mode === "subagent").map(([name, value]: [string, any]) => ({ name, config: value })).sort((a, b) => a.name.localeCompare(b.name))
 }
 function listProfiles() {
   if (!fs.existsSync(profilesDir)) return []
-  return fs.readdirSync(profilesDir).filter((name) => name.startsWith(prefix) && name.endsWith(".json")).flatMap((name) => {
+  const selectedPrefix = profilePrefix()
+  return fs.readdirSync(profilesDir).filter((name) => name.startsWith(selectedPrefix) && name.endsWith(".json")).flatMap((name) => {
     const file = path.join(profilesDir, name)
     try { const data = JSON.parse(fs.readFileSync(file, "utf8")); data.agents ||= data.models || {}; return [{ file, data }] } catch { return [] }
   }).sort((a, b) => String(a.data.name || a.file).localeCompare(String(b.data.name || b.file)))
@@ -37,7 +44,7 @@ function identity(primary: any, agents: Record<string, any>) {
   return JSON.stringify({ primary: assignment(primary), agents: Object.fromEntries(listAgents().map(({ name }) => [name, assignment(agents?.[name])])) })
 }
 function activeProfile() {
-  const config = readConfig(); const current = identity(config.agents?.claudia, config.agents || {})
+  const config = readConfig(); const current = identity(config.agents?.[primaryName()], config.agents || {})
   return listProfiles().find(({ data }) => identity(data.primary, data.agents || data.models || {}) === current)?.data.name || "Personalizado"
 }
 function models(ctx: any, current?: any) {
@@ -86,23 +93,24 @@ function sidebarSnapshot() {
   return {
     profile: activeProfile(),
     agents: listAgents().map(({ name, config: agent }) => ({
-      name: name.replace(prefix, ""),
+      name: name.replace(agentPrefix(), ""),
       model: assignmentLabel(agent.model),
     })),
   }
 }
 function profileSummary(data: any) {
   const agents = data.agents || data.models || {}
-  return [`Claudia: ${assignmentLabel(data.primary)}`, ...listAgents().map(({ name }) => `${name.replace(prefix, "")}: ${assignmentLabel(agents[name])}`)].join(" · ")
+  return [`Claudia: ${assignmentLabel(data.primary)}`, ...listAgents().map(({ name }) => `${name.replace(agentPrefix(), "")}: ${assignmentLabel(agents[name])}`)].join(" · ")
 }
 async function assign(ctx: any) {
   const currentConfig = readConfig()
-  const targets = [{ title: "claudia", value: "claudia", description: `Primary · ${assignmentLabel(currentConfig.agents?.claudia)}` }, ...listAgents().map(({ name, config }) => ({ title: name, value: name, description: `${assignmentLabel(config)} · ${config.description || "Subagent"}` }))]
+  const primary = primaryName()
+  const targets = [{ title: primary, value: primary, description: `Primary · ${assignmentLabel(currentConfig.agents?.[primary])}` }, ...listAgents().map(({ name, config }) => ({ title: name, value: name, description: `${assignmentLabel(config)} · ${config.description || "Subagent"}` }))]
   const target = await select(ctx, "Claudia · choose assignment", targets)
   if (!target) return
   const value = await chooseModel(ctx, `Assign model · ${target}`, readConfig().agents?.[target])
   if (!value) return
-  const config = readConfig(); config.agents ||= {}; config.agents[target] ||= { mode: target === "claudia" ? "primary" : "subagent" }; config.agents[target].model = configuredModel(value)
+   const config = readConfig(); config.agents ||= {}; config.agents[target] ||= { mode: target === primaryName() ? "primary" : "subagent" }; config.agents[target].model = configuredModel(value)
   delete config.agents[target].variant
   await persist(ctx, config, `${target} → ${value.model}${value.variant ? ` · ${value.variant}` : ""}`)
   await assign(ctx)
@@ -116,7 +124,7 @@ async function profileMenu(ctx: any) {
   if (!action) return mainMenu(ctx)
   if (action === "create") {
     const name = slug(await ctx.ui.dialog.prompt({ title: "Create Claudia profile", placeholder: "profile-name" }) || "")
-    if (name) { const config = readConfig(); writeJson(path.join(profilesDir, `${prefix}${name}.json`), { name, description: "Created from current Claudia assignments", primary: assignment(config.agents?.claudia), agents: Object.fromEntries(listAgents().map(({ name: agentName }) => [agentName, assignment(config.agents?.[agentName])])) }); refreshIndicator(); ctx.ui.toast.show({ message: `Saved ${name}`, variant: "success" }) }
+    if (name) { const config = readConfig(); writeJson(path.join(profilesDir, `${profilePrefix()}${name}.json`), { name, description: "Created from current Claudia assignments", primary: assignment(config.agents?.[primaryName()]), agents: Object.fromEntries(listAgents().map(({ name: agentName }) => [agentName, assignment(config.agents?.[agentName])])) }); refreshIndicator(); ctx.ui.toast.show({ message: `Saved ${name}`, variant: "success" }) }
     return profileMenu(ctx)
   }
   const profiles = listProfiles()
@@ -125,9 +133,9 @@ async function profileMenu(ctx: any) {
   if (!profile) return profileMenu(ctx)
   const data = profile.data; data.agents ||= data.models || {}
   if (action === "apply") {
-    const config = readConfig(); config.agents ||= {}; config.agents.claudia ||= { mode: "primary" }; const primary = assignment(data.primary); config.agents.claudia.model = configuredModel(primary)
-    delete config.agents.claudia.variant
-    for (const [name, raw] of Object.entries(data.agents)) if (name.startsWith(prefix) && config.agents[name]) { const value = assignment(raw); config.agents[name].model = configuredModel(value); delete config.agents[name].variant }
+    const config = readConfig(); config.agents ||= {}; const primaryAgent = primaryName(); config.agents[primaryAgent] ||= { mode: "primary" }; const primary = assignment(data.primary); config.agents[primaryAgent].model = configuredModel(primary)
+    delete config.agents[primaryAgent].variant
+    for (const [name, raw] of Object.entries(data.agents)) if (name.startsWith(agentPrefix()) && config.agents[name]) { const value = assignment(raw); config.agents[name].model = configuredModel(value); delete config.agents[name].variant }
     await persist(ctx, config, `Applied profile ${data.name}`); return profileMenu(ctx)
   }
   if (action === "delete") {
@@ -137,7 +145,7 @@ async function profileMenu(ctx: any) {
   }
   if (action === "rename" || action === "clone") {
     const name = slug(await ctx.ui.dialog.prompt({ title: `${action === "clone" ? "Clone" : "Rename"} ${data.name}`, placeholder: "profile-name" }) || "")
-    if (name) { const copy = action === "clone" ? JSON.parse(JSON.stringify(data)) : data; copy.name = name; if (action === "clone") copy.description = `Clone of ${data.name}`; const target = path.join(profilesDir, `${prefix}${name}.json`); if (action === "rename") fs.renameSync(profile.file, target); writeJson(target, copy); refreshIndicator(); ctx.ui.toast.show({ message: `${action === "clone" ? "Cloned" : "Renamed"} ${name}`, variant: "success" }) }
+    if (name) { const copy = action === "clone" ? JSON.parse(JSON.stringify(data)) : data; copy.name = name; if (action === "clone") copy.description = `Clone of ${data.name}`; const target = path.join(profilesDir, `${profilePrefix()}${name}.json`); if (action === "rename") fs.renameSync(profile.file, target); writeJson(target, copy); refreshIndicator(); ctx.ui.toast.show({ message: `${action === "clone" ? "Cloned" : "Renamed"} ${name}`, variant: "success" }) }
     return profileMenu(ctx)
   }
   if (action === "edit") {
@@ -147,13 +155,14 @@ async function profileMenu(ctx: any) {
 }
 async function editProfile(ctx: any, profile: any) {
   const data = profile.data
-  const targets = [{ title: "claudia", value: "claudia", description: assignmentLabel(data.primary) }, ...listAgents().map(({ name }) => ({ title: name, value: name, description: assignmentLabel(data.agents[name]) }))]
+  const primary = primaryName()
+  const targets = [{ title: primary, value: primary, description: assignmentLabel(data.primary) }, ...listAgents().map(({ name }) => ({ title: name, value: name, description: assignmentLabel(data.agents[name]) }))]
   const target = await select(ctx, `Edit profile · ${data.name}`, targets)
   if (!target) return profileMenu(ctx)
-  const current = target === "claudia" ? data.primary : data.agents[target]
+  const current = target === primary ? data.primary : data.agents[target]
   const value = await chooseModel(ctx, `${data.name} · ${target}`, current)
   if (value) {
-    if (target === "claudia") data.primary = value
+    if (target === primary) data.primary = value
     else data.agents[target] = value
     writeJson(profile.file, data)
     refreshIndicator()
@@ -251,7 +260,7 @@ export default Plugin.define({
         <text fg="#4B5665">────────────────────</text>
         <text><span style={{ fg: "magenta" }}>AGENTES</span><span style={{ fg: "#7F8A9A" }}>  {current.agents.length}</span>{running.length > 0 && <span style={{ fg: "brightBlue" }}>  ·  {running.length} EN MARCHA</span>}</text>
         {current.agents.map((agent) => {
-          const count = counts.get(`claudia-${agent.name}`) || 0
+          const count = counts.get(`${agentPrefix()}${agent.name}`) || 0
           return <box flexDirection="column" paddingTop={1}>
             <text><span style={{ fg: count ? "brightBlue" : "#7F8A9A" }}>{count ? "◉ " : "▸ "}</span><span style={{ fg: count ? "brightBlue" : "#E7EAF0" }}>{agent.name}</span>{count > 0 && <><span>  </span>{scanner()}<span style={{ fg: "brightBlue" }}> ACTIVO{count > 1 ? ` ×${count}` : ""}</span></>}</text>
             <text><span style={{ fg: "#4B5665" }}>  └ </span><span style={{ fg: "#A8B2C1" }}>{agent.model}</span></text>

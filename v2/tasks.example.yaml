@@ -1,0 +1,41 @@
+- id: contracts
+  title: Define shared module contracts
+  role: claudia-v2-worker-high
+  model: anthropic/claude-sonnet-5-5
+  depends_on: []
+  skills: []
+  acceptance:
+    - test -f contracts/api.txt
+  allowed_paths:
+    - contracts/**
+  max_attempts: 2
+  command: mkdir -p contracts && printf 'module contract\n' > contracts/api.txt
+  mock_command: mkdir -p contracts && printf 'module contract\n' > contracts/api.txt
+- id: module-a
+  title: Implement module A against the contract
+  role: claudia-v2-worker-mid
+  model: qwen3.5-9b-q5-k-m
+  depends_on:
+    - contracts
+  skills: []
+  acceptance:
+    - test -f modules/a/result.txt
+  allowed_paths:
+    - modules/a/**
+  max_attempts: 2
+  command: mkdir -p modules/a && printf 'module A\n' > modules/a/result.txt
+  mock_command: mkdir -p modules/a && printf 'module A\n' > modules/a/result.txt
+- id: module-b
+  title: Implement module B against the contract
+  role: claudia-v2-worker-mid
+  model: qwen3.5-9b-q5-k-m
+  depends_on:
+    - contracts
+  skills: []
+  acceptance:
+    - test -f modules/b/result.txt
+  allowed_paths:
+    - modules/b/**
+  max_attempts: 2
+  command: mkdir -p modules/b && printf 'module B\n' > modules/b/result.txt
+  mock_command: mkdir -p modules/b && printf 'module B\n' > modules/b/result.txt

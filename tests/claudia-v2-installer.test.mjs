@@ -1,0 +1,88 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import crypto from "node:crypto"
+import { spawnSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+test("V2 install, update, status, and uninstall are idempotent and preserve v1/light files", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "claudia-v2-test-"))
+  const configDir = path.join(home, ".config", "opencode")
+  fs.mkdirSync(configDir, { recursive: true })
+  const v1 = { mode: "primary", model: "openai/gpt-6-luna", system: "V1 untouched" }
+  const light = { mode: "primary", model: "openai/gpt-6-luna", system: "Light untouched" }
+  fs.writeFileSync(path.join(configDir, "opencode.json"), JSON.stringify({ agents: { claudia: v1, "claudia-light": light, keep: { mode: "subagent" } } }))
+  const managedDir = path.join(configDir, "agents")
+  fs.mkdirSync(managedDir)
+  fs.writeFileSync(path.join(managedDir, "claudia.md"), "existing v1 agent prompt\n")
+  fs.writeFileSync(path.join(managedDir, "claudia-light.md"), "existing light agent prompt\n")
+  const v1Files = ["claudia.md", "claudia-light.md"].map((name) => path.join(managedDir, name))
+  const hash = (file) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex")
+  const initialHashes = v1Files.map(hash)
+  const subobjects = (file) => {
+    const config = JSON.parse(fs.readFileSync(file, "utf8"))
+    return ["claudia", "claudia-light"].map((name) => crypto.createHash("sha256").update(JSON.stringify(config.agents[name])).digest("hex"))
+  }
+  const script = path.join(root, "install-claudia-v2.mjs")
+  const invoke = (action) => spawnSync(process.execPath, [script, action], { encoding: "utf8", env: { ...process.env, HOME: home } })
+  try {
+    assert.equal(invoke("install").status, 0)
+    const configPath = path.join(configDir, "opencode.json")
+    const once = fs.readFileSync(configPath, "utf8")
+    const baselineAgents = subobjects(configPath)
+    assert.equal(invoke("install").status, 0)
+    assert.deepEqual(JSON.parse(fs.readFileSync(configPath, "utf8")), JSON.parse(once))
+    assert.equal(invoke("update").status, 0)
+    assert.deepEqual(JSON.parse(fs.readFileSync(configPath, "utf8")), JSON.parse(once))
+    const config = JSON.parse(once)
+    assert.deepEqual(subobjects(configPath), baselineAgents)
+    assert.equal(config.agents.keep.mode, "subagent")
+    assert.equal(config.agents["claudia-v2-worker-mid"].mode, "subagent")
+    assert.equal(config.agents["claudia-v2-worker-mid"].model, "qwen3.5-9b-q5-k-m")
+    assert.ok(config.agents["claudia-v2-worker-mid"].permissions.some((rule) => rule.action === "subagent" && rule.resource === "*" && rule.effect === "deny"))
+    assert.ok(config.agents["claudia-v2-advisor"].permissions.some((rule) => rule.action === "edit" && rule.resource === "*" && rule.effect === "deny"))
+    assert.ok(config.agents["claudia-v2-advisor"].permissions.some((rule) => rule.action === "shell" && rule.resource === "*" && rule.effect === "deny"))
+    const primary = config.agents["claudia-v2"]
+    assert.equal(primary.mode, "primary")
+    assert.equal(primary.model, "anthropic/claude-haiku-5-5")
+    assert.ok(primary.system.includes("isolated orchestrator"))
+    assert.equal(Object.hasOwn(primary, "prompt"), false)
+    assert.equal(Object.hasOwn(primary, "permission"), false)
+    const denyAllSubagents = primary.permissions.findIndex((rule) => rule.action === "subagent" && rule.resource === "*" && rule.effect === "deny")
+    const allowV2Subagents = primary.permissions.findIndex((rule) => rule.action === "subagent" && rule.resource === "claudia-v2-*" && rule.effect === "allow")
+    assert.ok(denyAllSubagents >= 0 && allowV2Subagents > denyAllSubagents, "specific V2 allow must follow broad deny")
+    const expectedModels = {
+      "claudia-v2-worker-mid": "qwen3.5-9b-q5-k-m",
+      "claudia-v2-worker-high": "qwen3.8-27b-ud-q4-k-m",
+      "claudia-v2-advisor": "anthropic/claude-sonnet-5-5",
+      "claudia-v2-architect": "openai/gpt-6.1-sol",
+    }
+    for (const name of ["claudia-v2-worker-mid", "claudia-v2-worker-high", "claudia-v2-advisor", "claudia-v2-architect"]) {
+      const configured = config.agents[name]
+      assert.equal(configured.mode, "subagent")
+      assert.equal(configured.model, expectedModels[name])
+      assert.ok(configured.system)
+      assert.ok(Array.isArray(configured.permissions))
+      assert.ok(configured.permissions.every((rule) => typeof rule.action === "string" && typeof rule.resource === "string" && ["allow", "deny", "ask"].includes(rule.effect)))
+      assert.ok(configured.permissions.some((rule) => rule.action === "subagent" && rule.resource === "*" && rule.effect === "deny"))
+    }
+    assert.ok(config.agents["claudia-v2-architect"].permissions.some((rule) => rule.action === "edit" && rule.effect === "deny"))
+    const status = invoke("status")
+    assert.equal(status.status, 0)
+    assert.match(status.stdout, /5\/5/)
+    assert.deepEqual(invoke("status").stdout, status.stdout)
+    assert.equal(invoke("uninstall").status, 0)
+    assert.equal(invoke("uninstall").status, 0)
+    const after = JSON.parse(fs.readFileSync(configPath, "utf8"))
+    assert.deepEqual(Object.keys(after.agents).sort(), ["claudia", "claudia-light", "keep"])
+    assert.deepEqual(subobjects(configPath), baselineAgents)
+    assert.deepEqual(v1Files.map(hash), initialHashes)
+    assert.equal(fs.existsSync(path.join(configDir, "profiles", "claudia-v2-balanced.json")), false)
+    assert.equal(fs.existsSync(path.join(configDir, "claudia-v2-manifest.json")), false)
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})

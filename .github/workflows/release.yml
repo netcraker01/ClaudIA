@@ -22,10 +22,17 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]
           mkdir -p dist/claudia
-          cp claudia install-claudia-all.mjs install-claudia-orchestration.mjs install-claudia-light.mjs repair-claudia-engram.mjs dist/claudia/
+          cp claudia install-claudia-all.mjs install-claudia-orchestration.mjs install-claudia-light.mjs install-claudia-v2.mjs repair-claudia-engram.mjs dist/claudia/
           cp -r claudia-model-manager-v2 profiles skills dist/claudia/
+          cp -r docs dist/claudia/
+          cp -r v2 dist/claudia/
           test -x dist/claudia/claudia
           test -f dist/claudia/install-claudia-all.mjs
+          test -f dist/claudia/install-claudia-v2.mjs
+          test -f dist/claudia/docs/claudia-v2.md
+          test -f dist/claudia/v2/runtime.mjs
+          test -f dist/claudia/v2/skills-index.yaml
+          test -f dist/claudia/v2/tasks.example.yaml
           test -f dist/claudia/skills/key-manager/key-manager.py
           test -f dist/claudia/claudia-model-manager-v2/tui.tsx
           test -f dist/claudia/claudia-model-manager-v2/installed-version.mjs

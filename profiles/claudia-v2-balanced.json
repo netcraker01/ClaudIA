@@ -1,0 +1,11 @@
+{
+  "name": "v2-balanced",
+  "description": "Haiku orchestrator; use local-med/local-max when available; max advisor. Local model IDs are profile parameters and may be unavailable on some hosts.",
+  "primary": "anthropic/claude-haiku-5-5",
+  "agents": {
+    "claudia-v2-worker-mid": "qwen3.5-9b-q5-k-m",
+    "claudia-v2-worker-high": "qwen3.8-27b-ud-q4-k-m",
+    "claudia-v2-advisor": "anthropic/claude-sonnet-5-5",
+    "claudia-v2-architect": "openai/gpt-6.1-sol"
+  }
+}

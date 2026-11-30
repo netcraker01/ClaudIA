@@ -116,8 +116,21 @@ test("claudia-light stays single-agent and does not gain claudia-media", (t) => 
 
 test("every canonical profile assigns a model to claudia-media", () => {
   const dir = path.join(root, "profiles")
-  for (const file of fs.readdirSync(dir).filter((name) => /^claudia-.*\.json$/.test(name))) {
+  for (const file of fs.readdirSync(dir).filter((name) => /^claudia-(?!v2-).*\.json$/.test(name))) {
     const profile = readJSON(path.join(dir, file))
     assert.ok(profile.agents?.["claudia-media"]?.model, `${file} lacks claudia-media model`)
+  }
+})
+
+test("V2 profiles stay in the V2 namespace and do not inherit legacy agents", () => {
+  const dir = path.join(root, "profiles")
+  const files = fs.readdirSync(dir).filter((name) => /^claudia-v2-.*\.json$/.test(name))
+  assert.ok(files.length > 0, "V2-scoped profiles missing")
+  for (const file of files) {
+    const profile = readJSON(path.join(dir, file))
+    assert.ok(profile.name.startsWith("v2-"), `${file} is not a V2 profile`)
+    assert.ok(profile.primary, `${file} lacks V2 primary model`)
+    assert.ok(Object.keys(profile.agents || {}).every((name) => name.startsWith("claudia-v2-")), `${file} contains non-V2 agents`)
+    assert.equal(profile.agents?.["claudia-media"], undefined, `${file} must not contain legacy claudia-media`)
   }
 })

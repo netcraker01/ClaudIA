@@ -1,0 +1,81 @@
+# Claudia V2 (experimental)
+
+Claudia V2 is installed alongside, not in place of, the existing `claudia` and
+`claudia-light` agents. Its primary identity is `claudia-v2`; workers use the
+`claudia-v2-*` namespace. The V2 model manager chooses V2 agents and
+`claudia-v2-*` profiles when that primary agent is present; otherwise it keeps
+the existing V1 selection.
+
+V2 agent objects use OpenCode's current `agents` config shape: `mode`,
+`model`, `system`, and `permissions` as ordered `{ action, resource, effect }`
+rules. The primary permits only the V2 `subagent` resource namespace; workers
+deny subagent invocation. Advisors/architects deny `edit` and `shell`. This
+shape follows the official [agent schema](https://github.com/anomalyco/opencode/blob/dev/packages/schema/src/config/agent.ts)
+and [permission ruleset schema](https://github.com/anomalyco/opencode/blob/dev/packages/schema/src/permission.ts).
+OpenCode documents direct user invocation as distinct from a primary agent's
+subagent permission.
+
+## Install
+
+Run `node install-claudia-v2.mjs install` (or `update`) to merge the V2 agent
+definitions and bundled profiles into the existing OpenCode config. Existing
+unmanaged agents with the same names are preserved and cause a safe refusal.
+Use `node install-claudia-v2.mjs status` and `uninstall` to inspect or remove
+only marked V2-managed entries. The root `claudia` command also accepts
+`claudia v2 status|update|uninstall`.
+
+The installer is intentionally additive. It does not manage model availability
+or create local model servers. `profiles/claudia-v2-balanced.json` keeps
+repository profile model IDs as parameters; local IDs may not be installed on
+every host. Use `v2-cloud` where local models are unavailable. `/claudia`
+supports model assignment per agent and V2 profile management.
+
+## Runtime boundary
+
+The bounded task runtime described below implements schema/dependency/skill/
+acceptance validation, allowed-path checks against Git changes, per-task
+worktrees/branches, retry outcomes, and run artifacts. It executes configured
+shell commands; it does **not** invoke models or OpenCode agent sessions. The
+V2 primary remains a configuration/orchestration scaffold around that runtime,
+not an autonomous model-driven task executor. Do not treat prompts or
+OpenCode permissions as an OS security boundary.
+
+The V2 agent models are configurable in the model manager. Profile model IDs
+are sourced from repository profiles; if a model is missing from a host it
+must be changed to an available ID in `/claudia`.
+
+## Task runtime (command executor; not model inference)
+
+`claudia v2 run <run-id> [tasks.yaml] [--mock]` validates and executes a
+bounded task graph. The accepted schema has only `id`, `title`, `role`, `model`,
+`depends_on`, `skills`, `acceptance`, `allowed_paths`, `max_attempts`,
+`command`, and `mock_command`. Every task requires title, role, model,
+acceptance commands, and allowed-path globs. Dependencies must resolve and
+must be acyclic; skills must occur in `v2/skills-index.yaml`; attempts are
+limited to 1–10. The small built-in parser intentionally accepts only this
+simple list-oriented YAML subset, not arbitrary YAML features.
+
+Each task is given a separate Git worktree and branch
+`v2/<run-id>/<task-id>`. The runtime checks changed worktree paths against
+allowed globs after each command, runs all acceptance commands, retries up to
+`max_attempts`, then records `blocked` on failure. State, append-only JSONL
+events, and Markdown report are written under `.claudia/run/`. JSONL entries
+include role, model, zero-valued token/cost counters, skills, attempts, and
+escalations. These counters are zero because this runtime does not call a model.
+Use `mock_command` with `--mock` to exercise the path without model execution;
+without mock mode, `command` is a shell executor command, not an LLM invocation.
+
+Workers have a V2 `permissions` rule denying `subagent` invocation, while the
+primary allows only names matching `claudia-v2-*`; the runtime checks that a
+configured worker is a subagent with a deny rule before non-mock worker command
+execution. The current OpenCode schema removes denied subagents from that
+agent's task-tool description; this is not protection from a user directly
+invoking a subagent. The runtime does not launch OpenCode subagents, call an
+LLM, or enforce OS-level filesystem isolation. A shell command may cause side
+effects outside its worktree; the allowed-path check detects Git-tracked or
+untracked changes visible in the task worktree, not arbitrary external writes.
+
+Task worktrees are intentionally left in place for inspection and cleanup.
+Tasks are ordered by dependencies, but dependency work is not automatically
+merged into dependent branches. The mock E2E verifies three contract/module
+tasks' scheduling and reporting, not actual model cooperation or integration.
