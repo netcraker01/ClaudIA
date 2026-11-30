@@ -122,6 +122,8 @@ async function install(version) {
       swapActive(versionDir)
       fs.mkdirSync(path.dirname(bin),{recursive:true}); atomicWrite(bin,launcherText); fs.chmodSync(bin,0o755)
       const p=spawnSync('node',[path.join(versionDir,'install-claudia-orchestration.mjs')],{stdio:'inherit'}); if(p.error||p.status!==0) throw Error('Claudia configuration installer failed')
+      const v2Installer=path.join(versionDir,'install-claudia-v2.mjs')
+      if(fs.existsSync(v2Installer)){const v2=spawnSync('node',[v2Installer,'install'],{stdio:'inherit'}); if(v2.error||v2.status!==0) throw Error('Claudia V2 installer failed; resolve the conflict above and rerun')}
       const jsonOwned=[]
       for(const item of managed){const before=item.bytes?JSON.parse(item.bytes):{};const after=fs.existsSync(item.path)?JSON.parse(fs.readFileSync(item.path,'utf8')):{};jsonOwned.push({path:item.path,changes:jsonChanges(before,after)})}
       const hash=crypto.createHash('sha256')

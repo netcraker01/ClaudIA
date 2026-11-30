@@ -60,6 +60,11 @@ Use `node install-claudia-v2.mjs status` and `uninstall` to inspect or remove
 only marked V2-managed entries. The root `claudia` command also accepts
 `claudia v2 status|update|uninstall`.
 
+`claudia install` and `claudia update --version=vX.Y.Z` run this installer
+automatically whenever the release ships `install-claudia-v2.mjs`, so updating
+the CLI is enough to get the V2 agents. `install-claudia-all.mjs` also runs it
+on a clean machine.
+
 The installer creates one primary `claudia-v2` orchestrator and three
 subagents: `claudia-v2-low`, `claudia-v2-med`, and `claudia-v2-high`. The user
 chooses the orchestrator model in `/claudia`; the orchestrator first decides

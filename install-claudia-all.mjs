@@ -350,6 +350,7 @@ async function main() {
   ensureConfig()
   runInstaller("install-claudia-orchestration.mjs")
   runInstaller("install-claudia-light.mjs")
+  runInstaller("install-claudia-v2.mjs")
   await registerLocalLlm(localLlmUrl)
   verify()
   nextSteps()

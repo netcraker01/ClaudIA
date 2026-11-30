@@ -124,3 +124,17 @@ test('package manager hints cover Arch, Debian, and unknown distro', async () =>
     assert.equal(check('ID=void\n'), null)
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
+
+test('install runs the Claudia V2 installer shipped in the release', t => {
+  const s = setup(t)
+  const dir = path.join(s.home, 'v2pkg', 'claudia')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.copyFileSync(cli, path.join(dir, 'claudia'))
+  fs.writeFileSync(path.join(dir, 'install-claudia-orchestration.mjs'), 'process.exit(0)')
+  fs.writeFileSync(path.join(dir, 'install-claudia-v2.mjs'), `import fs from 'node:fs';fs.writeFileSync(process.env.HOME+'/v2-ran','1')`)
+  const archive = path.join(s.home, 'claudia-v1.2.3.tar.gz')
+  assert.equal(archivePackage(path.dirname(dir), archive, 'v1.2.3').status, 0)
+  const r = run(s.home, ['install', '--version=v1.2.3'], { ...s.env, CLAUDIA_VERIFIED_ARCHIVE: archive })
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(fs.readFileSync(path.join(s.home, 'v2-ran'), 'utf8'), '1')
+})
