@@ -1,11 +1,11 @@
 {
   "name": "v2-balanced",
-  "description": "Haiku orchestrator; use local-med/local-max when available; max advisor. Local model IDs are profile parameters and may be unavailable on some hosts.",
+  "description": "Haiku orchestrator; Qwen local workers when llama.cpp is available; Opus for advisor and architect decisions.",
   "primary": "anthropic/claude-haiku-5-5",
   "agents": {
-    "claudia-v2-worker-mid": "qwen3.5-9b-q5-k-m",
-    "claudia-v2-worker-high": "qwen3.8-27b-ud-q4-k-m",
-    "claudia-v2-advisor": "anthropic/claude-sonnet-5-5",
-    "claudia-v2-architect": "openai/gpt-6.1-sol"
+    "claudia-v2-worker-mid": "llama-cpp/qwen3.5-9b-q5-k-m",
+    "claudia-v2-worker-high": "llama-cpp/qwen3.8-27b-ud-q4-k-m",
+    "claudia-v2-advisor": "anthropic/claude-opus-5-5",
+    "claudia-v2-architect": "anthropic/claude-opus-5-5"
   }
 }

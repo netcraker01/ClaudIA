@@ -25,10 +25,14 @@ only marked V2-managed entries. The root `claudia` command also accepts
 `claudia v2 status|update|uninstall`.
 
 The installer is intentionally additive. It does not manage model availability
-or create local model servers. `profiles/claudia-v2-balanced.json` keeps
-repository profile model IDs as parameters; local IDs may not be installed on
-every host. Use `v2-cloud` where local models are unavailable. `/claudia`
-supports model assignment per agent and V2 profile management.
+or create local model servers. `v2-balanced` uses verified full IDs from this
+host's model catalog: Haiku 5.5 for the orchestrator, `llama-cpp/qwen3.5-9b-q5-k-m`
+and `llama-cpp/qwen3.8-27b-ud-q4-k-m` for local workers, and Opus 5.5 for the
+advisor and architect. `v2-cloud` replaces local workers with Haiku and Sonnet
+while keeping Opus for expensive decisions. Local workers require the llama.cpp
+provider and models to be available on the destination host; use `v2-cloud`
+when they are not. `/claudia` supports model assignment per agent and V2 profile
+management.
 
 ## Runtime boundary
 

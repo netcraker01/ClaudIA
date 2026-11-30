@@ -14,7 +14,7 @@
 - id: module-a
   title: Implement module A against the contract
   role: claudia-v2-worker-mid
-  model: qwen3.5-9b-q5-k-m
+  model: llama-cpp/qwen3.5-9b-q5-k-m
   depends_on:
     - contracts
   skills: []
@@ -28,7 +28,7 @@
 - id: module-b
   title: Implement module B against the contract
   role: claudia-v2-worker-mid
-  model: qwen3.5-9b-q5-k-m
+  model: llama-cpp/qwen3.5-9b-q5-k-m
   depends_on:
     - contracts
   skills: []

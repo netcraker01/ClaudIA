@@ -18,10 +18,12 @@ const managed = [
 ]
 const models = {
   orchestrator: "anthropic/claude-haiku-5-5",
-  localMed: "qwen3.5-9b-q5-k-m",
-  localMax: "qwen3.8-27b-ud-q4-k-m",
-  advisor: "anthropic/claude-sonnet-5-5",
-  architect: "openai/gpt-6.1-sol",
+  localMed: "llama-cpp/qwen3.5-9b-q5-k-m",
+  localMax: "llama-cpp/qwen3.8-27b-ud-q4-k-m",
+  cloudMid: "anthropic/claude-haiku-5-5",
+  cloudHigh: "anthropic/claude-sonnet-5-5",
+  advisor: "anthropic/claude-opus-5-5",
+  architect: "anthropic/claude-opus-5-5",
 }
 function agent(name, model, description, readonly = false) {
   return {
@@ -49,7 +51,7 @@ function agent(name, model, description, readonly = false) {
 const configs = {
   balanced: {
     name: "v2-balanced",
-    description: "Haiku orchestrator; use local-med/local-max when available; max advisor.",
+    description: "Haiku orchestrator; verified llama-cpp Qwen workers when available; Opus advisor and architect.",
     primary: models.orchestrator,
     agents: {
       "claudia-v2-worker-mid": models.localMed,
@@ -60,11 +62,11 @@ const configs = {
   },
   cloud: {
     name: "v2-cloud",
-    description: "Cloud-only profile; Haiku orchestrator and worker-mid, max advisor and architect.",
+    description: "Cloud-only profile; Haiku orchestrator/worker-mid, Sonnet worker-high, Opus advisor and architect.",
     primary: models.orchestrator,
     agents: {
-      "claudia-v2-worker-mid": models.orchestrator,
-      "claudia-v2-worker-high": models.advisor,
+      "claudia-v2-worker-mid": models.cloudMid,
+      "claudia-v2-worker-high": models.cloudHigh,
       "claudia-v2-advisor": models.advisor,
       "claudia-v2-architect": models.architect,
     },

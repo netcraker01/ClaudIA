@@ -41,7 +41,7 @@ test("V2 install, update, status, and uninstall are idempotent and preserve v1/l
     assert.deepEqual(subobjects(configPath), baselineAgents)
     assert.equal(config.agents.keep.mode, "subagent")
     assert.equal(config.agents["claudia-v2-worker-mid"].mode, "subagent")
-    assert.equal(config.agents["claudia-v2-worker-mid"].model, "qwen3.5-9b-q5-k-m")
+    assert.equal(config.agents["claudia-v2-worker-mid"].model, "llama-cpp/qwen3.5-9b-q5-k-m")
     assert.ok(config.agents["claudia-v2-worker-mid"].permissions.some((rule) => rule.action === "subagent" && rule.resource === "*" && rule.effect === "deny"))
     assert.ok(config.agents["claudia-v2-advisor"].permissions.some((rule) => rule.action === "edit" && rule.resource === "*" && rule.effect === "deny"))
     assert.ok(config.agents["claudia-v2-advisor"].permissions.some((rule) => rule.action === "shell" && rule.resource === "*" && rule.effect === "deny"))
@@ -55,10 +55,10 @@ test("V2 install, update, status, and uninstall are idempotent and preserve v1/l
     const allowV2Subagents = primary.permissions.findIndex((rule) => rule.action === "subagent" && rule.resource === "claudia-v2-*" && rule.effect === "allow")
     assert.ok(denyAllSubagents >= 0 && allowV2Subagents > denyAllSubagents, "specific V2 allow must follow broad deny")
     const expectedModels = {
-      "claudia-v2-worker-mid": "qwen3.5-9b-q5-k-m",
-      "claudia-v2-worker-high": "qwen3.8-27b-ud-q4-k-m",
-      "claudia-v2-advisor": "anthropic/claude-sonnet-5-5",
-      "claudia-v2-architect": "openai/gpt-6.1-sol",
+      "claudia-v2-worker-mid": "llama-cpp/qwen3.5-9b-q5-k-m",
+      "claudia-v2-worker-high": "llama-cpp/qwen3.8-27b-ud-q4-k-m",
+      "claudia-v2-advisor": "anthropic/claude-opus-5-5",
+      "claudia-v2-architect": "anthropic/claude-opus-5-5",
     }
     for (const name of ["claudia-v2-worker-mid", "claudia-v2-worker-high", "claudia-v2-advisor", "claudia-v2-architect"]) {
       const configured = config.agents[name]
