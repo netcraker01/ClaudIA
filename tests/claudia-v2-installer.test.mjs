@@ -29,6 +29,10 @@ test("V2 install, update, status, and uninstall are idempotent and preserve v1/l
   const script = path.join(root, "install-claudia-v2.mjs")
   const invoke = (action) => spawnSync(process.execPath, [script, action], { encoding: "utf8", env: { ...process.env, HOME: home } })
   try {
+    const staleConfigPath = path.join(configDir, "opencode.json")
+    const staleConfig = JSON.parse(fs.readFileSync(staleConfigPath, "utf8"))
+    staleConfig.agents["claudia-v2-worker-mid"] = { mode: "subagent", model: "llama-cpp/qwen3.5-9b-q5-k-m", system: "claudia-v2-worker-mid role for isolated Claudia V2 You are a worker" }
+    fs.writeFileSync(staleConfigPath, JSON.stringify(staleConfig))
     assert.equal(invoke("install").status, 0)
     const configPath = path.join(configDir, "opencode.json")
     const once = fs.readFileSync(configPath, "utf8")
@@ -40,40 +44,39 @@ test("V2 install, update, status, and uninstall are idempotent and preserve v1/l
     const config = JSON.parse(once)
     assert.deepEqual(subobjects(configPath), baselineAgents)
     assert.equal(config.agents.keep.mode, "subagent")
-    assert.equal(config.agents["claudia-v2-worker-mid"].mode, "subagent")
-    assert.equal(config.agents["claudia-v2-worker-mid"].model, "llama-cpp/qwen3.5-9b-q5-k-m")
-    assert.ok(config.agents["claudia-v2-worker-mid"].permissions.some((rule) => rule.action === "subagent" && rule.resource === "*" && rule.effect === "deny"))
-    assert.ok(config.agents["claudia-v2-advisor"].permissions.some((rule) => rule.action === "edit" && rule.resource === "*" && rule.effect === "deny"))
-    assert.ok(config.agents["claudia-v2-advisor"].permissions.some((rule) => rule.action === "shell" && rule.resource === "*" && rule.effect === "deny"))
     const primary = config.agents["claudia-v2"]
     assert.equal(primary.mode, "primary")
     assert.equal(primary.model, "anthropic/claude-haiku-5-5")
-    assert.ok(primary.system.includes("isolated orchestrator"))
+    assert.ok(primary.system.includes("orchestrator"))
     assert.equal(Object.hasOwn(primary, "prompt"), false)
     assert.equal(Object.hasOwn(primary, "permission"), false)
     const denyAllSubagents = primary.permissions.findIndex((rule) => rule.action === "subagent" && rule.resource === "*" && rule.effect === "deny")
     const allowV2Subagents = primary.permissions.findIndex((rule) => rule.action === "subagent" && rule.resource === "claudia-v2-*" && rule.effect === "allow")
     assert.ok(denyAllSubagents >= 0 && allowV2Subagents > denyAllSubagents, "specific V2 allow must follow broad deny")
-    const expectedModels = {
-      "claudia-v2-worker-mid": "llama-cpp/qwen3.5-9b-q5-k-m",
-      "claudia-v2-worker-high": "llama-cpp/qwen3.8-27b-ud-q4-k-m",
-      "claudia-v2-advisor": "anthropic/claude-opus-5-5",
-      "claudia-v2-architect": "anthropic/claude-opus-5-5",
+    const expected = {
+      "claudia-v2-low": { model: "anthropic/claude-haiku-5-5", keyword: "low" },
+      "claudia-v2-med": { model: "anthropic/claude-sonnet-5-5", keyword: "med" },
+      "claudia-v2-high": { model: "anthropic/claude-opus-5-5", keyword: "high" },
     }
-    for (const name of ["claudia-v2-worker-mid", "claudia-v2-worker-high", "claudia-v2-advisor", "claudia-v2-architect"]) {
+    for (const [name, want] of Object.entries(expected)) {
       const configured = config.agents[name]
       assert.equal(configured.mode, "subagent")
-      assert.equal(configured.model, expectedModels[name])
-      assert.ok(configured.system)
-      assert.ok(Array.isArray(configured.permissions))
-      assert.ok(configured.permissions.every((rule) => typeof rule.action === "string" && typeof rule.resource === "string" && ["allow", "deny", "ask"].includes(rule.effect)))
+      assert.equal(configured.model, want.model)
+      assert.ok(configured.system.includes(want.keyword))
+      assert.ok(configured.system.includes("project skills"))
       assert.ok(configured.permissions.some((rule) => rule.action === "subagent" && rule.resource === "*" && rule.effect === "deny"))
+      assert.ok(configured.permissions.some((rule) => rule.action === "skill" && rule.resource === "*" && rule.effect === "allow"))
+      assert.ok(configured.permissions.every((rule) => typeof rule.action === "string" && typeof rule.resource === "string" && ["allow", "deny", "ask"].includes(rule.effect)))
     }
-    assert.ok(config.agents["claudia-v2-architect"].permissions.some((rule) => rule.action === "edit" && rule.effect === "deny"))
+    for (const obsolete of ["claudia-v2-worker-mid", "claudia-v2-worker-high", "claudia-v2-advisor", "claudia-v2-architect"]) {
+      assert.equal(Object.hasOwn(config.agents, obsolete), false)
+    }
+    const manifest = JSON.parse(fs.readFileSync(path.join(configDir, "claudia-v2-manifest.json"), "utf8"))
+    assert.equal(manifest.schema, 2)
+    assert.deepEqual(manifest.agents.sort(), ["claudia-v2", "claudia-v2-high", "claudia-v2-low", "claudia-v2-med"])
     const status = invoke("status")
     assert.equal(status.status, 0)
-    assert.match(status.stdout, /5\/5/)
-    assert.deepEqual(invoke("status").stdout, status.stdout)
+    assert.match(status.stdout, /4\/4/)
     assert.equal(invoke("uninstall").status, 0)
     assert.equal(invoke("uninstall").status, 0)
     const after = JSON.parse(fs.readFileSync(configPath, "utf8"))

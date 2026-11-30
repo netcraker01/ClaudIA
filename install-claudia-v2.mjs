@@ -10,65 +10,72 @@ const configPath = path.join(configDir, "opencode.json")
 const profileDir = path.join(configDir, "profiles")
 const manifestPath = path.join(configDir, "claudia-v2-manifest.json")
 const managed = [
-  ["claudia-v2", "claudia", "primary"],
-  ["claudia-v2-worker-mid", "claudia-v2-worker-mid", "subagent"],
-  ["claudia-v2-worker-high", "claudia-v2-worker-high", "subagent"],
-  ["claudia-v2-advisor", "claudia-v2-advisor", "subagent"],
-  ["claudia-v2-architect", "claudia-v2-architect", "subagent"],
+  ["claudia-v2", "orchestrator", "primary"],
+  ["claudia-v2-low", "low", "subagent"],
+  ["claudia-v2-med", "med", "subagent"],
+  ["claudia-v2-high", "high", "subagent"],
+]
+const obsoleteAgents = [
+  "claudia-v2-worker-mid",
+  "claudia-v2-worker-high",
+  "claudia-v2-advisor",
+  "claudia-v2-architect",
 ]
 const models = {
   orchestrator: "anthropic/claude-haiku-5-5",
-  localMed: "llama-cpp/qwen3.5-9b-q5-k-m",
-  localMax: "llama-cpp/qwen3.8-27b-ud-q4-k-m",
-  cloudMid: "anthropic/claude-haiku-5-5",
-  cloudHigh: "anthropic/claude-sonnet-5-5",
-  advisor: "anthropic/claude-opus-5-5",
-  architect: "anthropic/claude-opus-5-5",
+  low: "anthropic/claude-haiku-5-5",
+  med: "anthropic/claude-sonnet-5-5",
+  high: "anthropic/claude-opus-5-5",
 }
-function agent(name, model, description, readonly = false) {
+const skillContract = [
+  "Load only project skills from this repository.",
+  "Inspect the available project skill catalog before starting.",
+  "Use a skill when it materially helps; otherwise proceed without one.",
+  "Always report: skill used or none, why, and any missing-skill proposal.",
+  "Never create external skills or write outside the assigned task paths.",
+]
+function agent(name, level, model, description) {
+  const isPrimary = level === "orchestrator"
+  const rules = isPrimary
+    ? [
+      { action: "*", resource: "*", effect: "allow" },
+      { action: "subagent", resource: "*", effect: "deny" },
+      { action: "subagent", resource: "claudia-v2-*", effect: "allow" },
+    ]
+    : [
+      { action: "*", resource: "*", effect: "allow" },
+      { action: "subagent", resource: "*", effect: "deny" },
+      { action: "skill", resource: "*", effect: "allow" },
+    ]
   return {
-    mode: name === "claudia-v2" ? "primary" : "subagent",
+    mode: isPrimary ? "primary" : "subagent",
     model,
     description,
-    system: name === "claudia-v2"
-      ? "You are Claudia V2, an isolated orchestrator. Plan bounded tasks, validate dependencies, acceptance criteria and allowed paths before execution. Delegate only to claudia-v2-* workers; collect reports and verify acceptance criteria. Never use non-v2 agents."
-      : `${description} You are a worker, not an orchestrator. Do not invoke or delegate to subagents. Follow assigned task and report evidence.`,
-    permissions: [
-      { action: "*", resource: "*", effect: "allow" },
-      ...(name === "claudia-v2"
-        ? [
-          { action: "subagent", resource: "*", effect: "deny" },
-          { action: "subagent", resource: "claudia-v2-*", effect: "allow" },
-        ]
-        : [{ action: "subagent", resource: "*", effect: "deny" }]),
-      ...(readonly ? [
-        { action: "edit", resource: "*", effect: "deny" },
-        { action: "shell", resource: "*", effect: "deny" },
-      ] : []),
-    ],
+    system: isPrimary
+      ? "You are Claudia V2, an orchestrator. Choose low/med/high subagents by task complexity and launch as many independent child sessions as useful; you are not constrained by a fixed global parallelism limit. Give each child only the context, contracts, allowed paths, and acceptance commands it needs. Children decide which project skills to use. Consolidate their reports, verify acceptance, and record decisions."
+      : `You are a Claudia V2 ${level} worker. ${description} Do not invoke or delegate to subagents. ${skillContract.join(" ")}`,
+    permissions: rules,
   }
 }
 const configs = {
   balanced: {
     name: "v2-balanced",
-    description: "Haiku orchestrator; verified llama-cpp Qwen workers when available; Opus advisor and architect.",
+    description: "Haiku orchestrator and low worker, Sonnet med worker, Opus high worker.",
     primary: models.orchestrator,
     agents: {
-      "claudia-v2-worker-mid": models.localMed,
-      "claudia-v2-worker-high": models.localMax,
-      "claudia-v2-advisor": models.advisor,
-      "claudia-v2-architect": models.architect,
+      "claudia-v2-low": models.low,
+      "claudia-v2-med": models.med,
+      "claudia-v2-high": models.high,
     },
   },
   cloud: {
     name: "v2-cloud",
-    description: "Cloud-only profile; Haiku orchestrator/worker-mid, Sonnet worker-high, Opus advisor and architect.",
+    description: "Cloud-only profile with Haiku orchestrator/low, Sonnet med, Opus high.",
     primary: models.orchestrator,
     agents: {
-      "claudia-v2-worker-mid": models.cloudMid,
-      "claudia-v2-worker-high": models.cloudHigh,
-      "claudia-v2-advisor": models.advisor,
-      "claudia-v2-architect": models.architect,
+      "claudia-v2-low": models.low,
+      "claudia-v2-med": models.med,
+      "claudia-v2-high": models.high,
     },
   },
 }
@@ -79,11 +86,11 @@ function write(file, data) {
   fs.renameSync(tmp, file)
 }
 function readOwnership() {
-  if (!fs.existsSync(manifestPath)) return { agents: [], profiles: [] }
+  if (!fs.existsSync(manifestPath)) return { schema: 2, agents: [], profiles: [] }
   const value = JSON.parse(fs.readFileSync(manifestPath, "utf8"))
   const knownAgents = new Set(managed.map(([name]) => name))
   const knownProfiles = new Set(Object.keys(configs).map((key) => `claudia-v2-${key}.json`))
-  if (value.schema !== 1 || !Array.isArray(value.agents) || !Array.isArray(value.profiles) ||
+  if (value.schema !== 2 || !Array.isArray(value.agents) || !Array.isArray(value.profiles) ||
       value.agents.some((name) => !knownAgents.has(name)) || value.profiles.some((name) => !knownProfiles.has(name))) {
     throw Error("Invalid Claudia V2 ownership manifest")
   }
@@ -96,17 +103,21 @@ function install() {
   const prior = fs.existsSync(manifestPath) ? readOwnership() : null
   const ownedAgents = new Set(prior?.agents || [])
   const ownedProfiles = new Set(prior?.profiles || [])
-  for (const [name, modelKey, mode] of managed) {
+  for (const name of obsoleteAgents) {
+    const owned = (prior?.agents || []).includes(name)
+    if (owned || config.agents[name]?.system?.includes("isolated Claudia V2") || config.agents[name]?.system?.includes("Claudia V2")) {
+      delete config.agents[name]
+    }
+  }
+  for (const [name, level, mode] of managed) {
     if (config.agents[name] && !ownedAgents.has(name)) {
       throw Error(`Agent already exists and is not managed by Claudia V2: ${name}`)
     }
-    const model = modelKey === "claudia" ? models.orchestrator :
-      modelKey === "claudia-v2-worker-mid" ? models.localMed :
-      modelKey === "claudia-v2-worker-high" ? models.localMax :
-      modelKey === "claudia-v2-advisor" ? models.advisor : models.architect
-    const item = agent(name, model, `${name} role for isolated Claudia V2`, name.includes("advisor") || name.includes("architect"))
-    item.mode = mode
-    config.agents[name] = { ...config.agents[name], ...item }
+    config.agents[name] = {
+      ...config.agents[name],
+      ...agent(name, level, models[level], `${name} ${level} role for isolated Claudia V2`),
+      mode,
+    }
   }
   for (const key of Object.keys(configs)) {
     const profileName = `claudia-v2-${key}.json`
@@ -118,7 +129,7 @@ function install() {
   for (const [key, profile] of Object.entries(configs)) {
     write(path.join(profileDir, `claudia-v2-${key}.json`), profile)
   }
-  write(manifestPath, { schema: 1, agents: managed.map(([name]) => name), profiles: Object.keys(configs).map((key) => `claudia-v2-${key}.json`) })
+  write(manifestPath, { schema: 2, agents: managed.map(([name]) => name), profiles: Object.keys(configs).map((key) => `claudia-v2-${key}.json`) })
   console.log(`Claudia V2 installed: ${managed.length} namespaced agents and ${Object.keys(configs).length} profiles`)
 }
 function status() {

@@ -8,9 +8,9 @@ the existing V1 selection.
 
 V2 agent objects use OpenCode's current `agents` config shape: `mode`,
 `model`, `system`, and `permissions` as ordered `{ action, resource, effect }`
-rules. The primary permits only the V2 `subagent` resource namespace; workers
-deny subagent invocation. Advisors/architects deny `edit` and `shell`. This
-shape follows the official [agent schema](https://github.com/anomalyco/opencode/blob/dev/packages/schema/src/config/agent.ts)
+rules. The primary permits only the V2 `subagent` resource namespace; low/med/
+high workers deny subagent invocation and can allow project skill IDs only.
+This shape follows the official [agent schema](https://github.com/anomalyco/opencode/blob/dev/packages/schema/src/config/agent.ts)
 and [permission ruleset schema](https://github.com/anomalyco/opencode/blob/dev/packages/schema/src/permission.ts).
 OpenCode documents direct user invocation as distinct from a primary agent's
 subagent permission.
@@ -24,15 +24,20 @@ Use `node install-claudia-v2.mjs status` and `uninstall` to inspect or remove
 only marked V2-managed entries. The root `claudia` command also accepts
 `claudia v2 status|update|uninstall`.
 
-The installer is intentionally additive. It does not manage model availability
-or create local model servers. `v2-balanced` uses verified full IDs from this
-host's model catalog: Haiku 5.5 for the orchestrator, `llama-cpp/qwen3.5-9b-q5-k-m`
-and `llama-cpp/qwen3.8-27b-ud-q4-k-m` for local workers, and Opus 5.5 for the
-advisor and architect. `v2-cloud` replaces local workers with Haiku and Sonnet
-while keeping Opus for expensive decisions. Local workers require the llama.cpp
-provider and models to be available on the destination host; use `v2-cloud`
-when they are not. `/claudia` supports model assignment per agent and V2 profile
-management.
+The installer creates one primary `claudia-v2` orchestrator and three
+subagents: `claudia-v2-low`, `claudia-v2-med`, and `claudia-v2-high`. The user
+chooses the orchestrator model in `/claudia`; the orchestrator selects the
+worker level by task complexity and may launch as many independent children as
+useful. There is no fixed global parallelism cap. Each child receives only the
+task context, contracts, allowed paths, acceptance commands, and the project
+skill catalog. The child chooses the skills it needs or explicitly reports that
+it does not need one. Missing skills are proposed in the task report, never
+created automatically.
+
+Default profiles use Haiku 5.5 for the orchestrator and low worker, Sonnet 5.5
+for med, and Opus 5.5 for high. `/claudia` lets the user override the model of
+the orchestrator and every subagent. The installer does not create model servers
+or external skills.
 
 ## Runtime boundary
 

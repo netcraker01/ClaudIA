@@ -10,7 +10,7 @@ import { assertAllowedPaths, validateTasks, executeRun, parseYaml, assertWorkerC
 const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const skills = new Set(["key-manager", "terminal-browser"])
 const task = (id, values = {}) => ({
-  id, title: `Do ${id}`, role: "worker-mid", model: "llama-cpp/qwen3.5-9b-q5-k-m",
+  id, title: `Do ${id}`, role: "med", model: "anthropic/claude-sonnet-5-5",
   depends_on: [], skills: [], acceptance: ["test -f result.txt"],
   allowed_paths: ["*.txt"], max_attempts: 2, command: "touch result.txt",
   mock_command: "touch result.txt", ...values,
@@ -37,7 +37,7 @@ test("strict validation rejects missing acceptance, bad deps, cycles, unknown sk
 test("tasks.yaml parser rejects unknown schema keys and validates required list fields", (t) => {
   const file = path.join(os.tmpdir(), `claudia-v2-schema-${process.pid}.yaml`)
   t.after(() => fs.rmSync(file, { force: true }))
-  fs.writeFileSync(file, "- id: one\n  title: One\n  role: worker-mid\n  model: llama-cpp/qwen3.5-9b-q5-k-m\n  depends_on: []\n  skills: []\n  acceptance:\n    - test -f output.txt\n  allowed_paths:\n    - output.txt\n  max_attempts: 2\n  mock_command: touch output.txt\n")
+  fs.writeFileSync(file, "- id: one\n  title: One\n  role: med\n  model: anthropic/claude-sonnet-5-5\n  depends_on: []\n  skills: []\n  acceptance:\n    - test -f output.txt\n  allowed_paths:\n    - output.txt\n  max_attempts: 2\n  mock_command: touch output.txt\n")
   const parsed = parseYaml(file)
   assert.equal(parsed.length, 1)
   assert.deepEqual(validateTasks(parsed, skills).map((item) => item.id), ["one"])
@@ -49,8 +49,8 @@ test("bundled three-task example conforms to the accepted schema", () => {
   assert.deepEqual(validateTasks(tasks, skills).map((item) => item.id), ["contracts", "module-a", "module-b"])
 })
 test("worker runtime check requires subagent mode and task deny", () => {
-  assert.equal(assertWorkerCannotInvokeSubagents("claudia-v2-worker-mid", { agents: { "claudia-v2-worker-mid": { mode: "subagent", permissions: [{ action: "subagent", resource: "*", effect: "deny" }] } } }), true)
-  assert.throws(() => assertWorkerCannotInvokeSubagents("claudia-v2-worker-mid", { agents: { "claudia-v2-worker-mid": { mode: "subagent", permissions: [{ action: "subagent", resource: "*", effect: "allow" }] } } }), /deny subagent invocation/)
+  assert.equal(assertWorkerCannotInvokeSubagents("claudia-v2-med", { agents: { "claudia-v2-med": { mode: "subagent", permissions: [{ action: "subagent", resource: "*", effect: "deny" }] } } }), true)
+  assert.throws(() => assertWorkerCannotInvokeSubagents("claudia-v2-med", { agents: { "claudia-v2-med": { mode: "subagent", permissions: [{ action: "subagent", resource: "*", effect: "allow" }] } } }), /deny subagent invocation/)
 })
 
 test("allowed path gate rejects outside changes, accepts matching paths", () => {
