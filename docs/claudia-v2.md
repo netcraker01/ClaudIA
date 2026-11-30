@@ -6,6 +6,15 @@ Claudia V2 is installed alongside, not in place of, the existing `claudia` and
 `claudia-v2-*` profiles when that primary agent is present; otherwise it keeps
 the existing V1 selection.
 
+The cheap orchestrator does not assign one permanent worker per discipline. It
+splits the request into atomic tasks, assigns a capability tier (`low`, `med`,
+`high`) to each task, and launches one child session per task. A tier is a
+difficulty/capability level, not a fixed role: two low tasks can run as two
+separate low subagent instances at the same time, for example one searching the
+web and another creating images, as long as their scopes do not interfere.
+There is no fixed global parallelism limit; the orchestrator creates as many
+children as the dependency graph and non-interference allow.
+
 V2 agent objects use OpenCode's current `agents` config shape: `mode`,
 `model`, `system`, and `permissions` as ordered `{ action, resource, effect }`
 rules. The primary permits only the V2 `subagent` resource namespace; low/med/

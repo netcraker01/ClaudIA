@@ -48,6 +48,8 @@ test("V2 install, update, status, and uninstall are idempotent and preserve v1/l
     assert.equal(primary.mode, "primary")
     assert.equal(primary.model, "anthropic/claude-haiku-5-5")
     assert.ok(primary.system.includes("orchestrator"))
+    assert.ok(primary.system.includes("low child for web research"))
+    assert.ok(primary.system.includes("no fixed global parallelism limit"))
     assert.ok(primary.system.includes("interactive `question` tool"))
     assert.ok(primary.system.includes("Never present decision menus as plain text"))
     assert.equal(Object.hasOwn(primary, "prompt"), false)
