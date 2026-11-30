@@ -46,6 +46,14 @@ using the same interaction pattern as the primary `claudia` agent. It never
 renders decision menus as plain chat text. Workers return `NEEDS_INPUT` to the
 orchestrator instead of questioning the user directly.
 
+In `/claudia`, the first menu chooses the variant: **Claudia** or **Claudia V2**
+when V2 is installed. Each variant has independent model assignment and profile
+management. Claudia exposes its primary agent and `claudia-*` workers; Claudia
+V2 exposes only the three workers `low`, `med`, and `high`. The V2 orchestrator
+model comes from the active V2 profile, so it is not offered in the worker model
+menu. Legacy `claudia-*` profiles and V2 `claudia-v2-*` profiles are stored in
+separate file namespaces and never mixed.
+
 ## Runtime boundary
 
 The bounded task runtime described below implements schema/dependency/skill/

@@ -29,10 +29,10 @@ function run(home, installer) {
   })
 }
 
-// Same selection rule as claudia-model-manager-v2/tui.tsx listAgents().
+// Same selection rule as claudia-model-manager-v2/tui.tsx listAgents("claudia").
 const menuSubagents = (config) =>
   Object.entries(config.agents || {})
-    .filter(([name, value]) => name.startsWith("claudia-") && value?.mode === "subagent")
+    .filter(([name, value]) => name.startsWith("claudia-") && !name.startsWith("claudia-v2-") && value?.mode === "subagent")
     .map(([name]) => name)
 
 test("orchestration installer adds claudia-media as a /claudia-selectable subagent", (t) => {
