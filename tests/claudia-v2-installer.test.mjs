@@ -106,3 +106,28 @@ test("V2 install, update, status, and uninstall are idempotent and preserve v1/l
     fs.rmSync(home, { recursive: true, force: true })
   }
 })
+
+test("V2 adopts identical profiles already copied by the orchestration installer without owning them", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "claudia-v2-profile-test-"))
+  const configDir = path.join(home, ".config", "opencode")
+  const profileDir = path.join(configDir, "profiles")
+  fs.mkdirSync(profileDir, { recursive: true })
+  fs.writeFileSync(path.join(configDir, "opencode.json"), JSON.stringify({ agents: {} }))
+  for (const name of ["claudia-v2-balanced.json", "claudia-v2-cloud.json"]) {
+    fs.copyFileSync(path.join(root, "profiles", name), path.join(profileDir, name))
+  }
+  const script = path.join(root, "install-claudia-v2.mjs")
+  const invoke = (action) => spawnSync(process.execPath, [script, action], { encoding: "utf8", env: { ...process.env, HOME: home } })
+  try {
+    const installed = invoke("install")
+    assert.equal(installed.status, 0, installed.stderr)
+    const ownership = JSON.parse(fs.readFileSync(path.join(configDir, "claudia-v2-manifest.json"), "utf8"))
+    assert.deepEqual(ownership.profiles, [])
+    assert.equal(invoke("uninstall").status, 0)
+    for (const name of ["claudia-v2-balanced.json", "claudia-v2-cloud.json"]) {
+      assert.ok(fs.existsSync(path.join(profileDir, name)))
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})

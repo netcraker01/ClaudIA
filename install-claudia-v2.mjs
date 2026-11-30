@@ -103,6 +103,7 @@ function install() {
   const prior = fs.existsSync(manifestPath) ? readOwnership() : null
   const ownedAgents = new Set(prior?.agents || [])
   const ownedProfiles = new Set(prior?.profiles || [])
+  const nextOwnedProfiles = new Set(ownedProfiles)
   for (const name of obsoleteAgents) {
     const owned = (prior?.agents || []).includes(name)
     if (owned || config.agents[name]?.system?.includes("isolated Claudia V2") || config.agents[name]?.system?.includes("Claudia V2")) {
@@ -121,15 +122,27 @@ function install() {
   }
   for (const key of Object.keys(configs)) {
     const profileName = `claudia-v2-${key}.json`
-    if (fs.existsSync(path.join(profileDir, profileName)) && !ownedProfiles.has(profileName)) {
-      throw Error(`Profile already exists and is not managed by Claudia V2: ${profileName}`)
+    const profilePath = path.join(profileDir, profileName)
+    if (fs.existsSync(profilePath) && !ownedProfiles.has(profileName)) {
+      const existing = fs.readFileSync(profilePath)
+      const expected = Buffer.from(`${JSON.stringify(configs[key], null, 2)}\n`)
+      if (!existing.equals(expected)) {
+        throw Error(`Profile already exists with different content and is not managed by Claudia V2: ${profileName}`)
+      }
     }
   }
   write(configPath, config)
   for (const [key, profile] of Object.entries(configs)) {
-    write(path.join(profileDir, `claudia-v2-${key}.json`), profile)
+    const profileName = `claudia-v2-${key}.json`
+    const profilePath = path.join(profileDir, profileName)
+    if (!fs.existsSync(profilePath)) {
+      write(profilePath, profile)
+      nextOwnedProfiles.add(profileName)
+    } else if (ownedProfiles.has(profileName)) {
+      write(profilePath, profile)
+    }
   }
-  write(manifestPath, { schema: 2, agents: managed.map(([name]) => name), profiles: Object.keys(configs).map((key) => `claudia-v2-${key}.json`) })
+  write(manifestPath, { schema: 2, agents: managed.map(([name]) => name), profiles: [...nextOwnedProfiles] })
   console.log(`Claudia V2 installed: ${managed.length} namespaced agents and ${Object.keys(configs).length} profiles`)
 }
 function status() {
