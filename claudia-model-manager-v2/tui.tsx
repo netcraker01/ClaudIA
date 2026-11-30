@@ -11,7 +11,7 @@ const claudiaVersion = readInstalledVersion()
 const prefix = "claudia-"
 const v2Prefix = "claudia-v2-"
 const hasV2 = () => Object.hasOwn(readConfig().agents || {}, "claudia-v2")
-const variants = () => [{ title: "Claudia", value: "claudia" }, ...(hasV2() ? [{ title: "Claudia V2", value: "claudia-v2" }] : [])]
+const claudiaVariants = () => [{ title: "Claudia", value: "claudia" }, ...(hasV2() ? [{ title: "Claudia V2", value: "claudia-v2" }] : [])]
 const agentPrefix = (variant = "claudia") => variant === "claudia-v2" ? v2Prefix : prefix
 const profilePrefix = (variant = "claudia") => variant === "claudia-v2" ? "claudia-v2-" : prefix
 const primaryName = (variant = "claudia") => variant === "claudia-v2" ? "claudia-v2" : "claudia"
@@ -177,7 +177,7 @@ async function editProfile(ctx: any, profile: any, variant: string) {
   return editProfile(ctx, profile, variant)
 }
 async function variantMenu(ctx: any) {
-  const chosen = await select(ctx, "ClaudIA · choose variant", variants())
+  const chosen = await select(ctx, "ClaudIA · choose variant", claudiaVariants())
   if (!chosen) return
   const variant = chosen
   const label = variant === "claudia-v2" ? "Claudia V2" : "Claudia"
