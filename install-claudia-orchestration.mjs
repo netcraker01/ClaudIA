@@ -354,21 +354,15 @@ if (fs.existsSync(bundledProfilesDir)) {
   }
 }
 
-if (fs.existsSync(tuiPath)) {
-  const tui = fs.readFileSync(tuiPath, "utf8")
-  let tuiConfig
-  try { tuiConfig = JSON.parse(tui) } catch { tuiConfig = null }
-  if (tuiConfig) {
-    const plugins = Array.isArray(tuiConfig.plugin) ? tuiConfig.plugin : []
-    tuiConfig.plugin = plugins.filter((entry) =>
-      entry !== "./tui-plugins/claudia-model-manager.tsx" &&
-      entry !== "./claudia-model-manager/tui.tsx" &&
-      entry !== "./claudia-model-manager"
-    )
-    tuiConfig.plugin.push("./claudia-model-manager")
-     atomicWrite(tuiPath, `${JSON.stringify(tuiConfig, null, 2)}\n`)
-  }
-}
+const tuiConfig = fs.existsSync(tuiPath) ? JSON.parse(fs.readFileSync(tuiPath, "utf8")) : {}
+const tuiPlugins = Array.isArray(tuiConfig.plugin) ? tuiConfig.plugin : []
+tuiConfig.plugin = tuiPlugins.filter((entry) =>
+  entry !== "./tui-plugins/claudia-model-manager.tsx" &&
+  entry !== "./claudia-model-manager/tui.tsx" &&
+  entry !== "./claudia-model-manager"
+)
+tuiConfig.plugin.push("./claudia-model-manager")
+atomicWrite(tuiPath, `${JSON.stringify(tuiConfig, null, 2)}\n`)
 
 cliConfig.session ??= {}
 cliConfig.session.image_preview = true

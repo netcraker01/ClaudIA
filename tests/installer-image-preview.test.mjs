@@ -33,6 +33,15 @@ function install(s, installer) {
   })
 }
 
+test("orchestration installer creates tui.jsonc and registers the Claudia menu on a fresh config", (t) => {
+  const s = setup(t)
+  const result = install(s, "install-claudia-orchestration.mjs")
+  assert.equal(result.status, 0, result.stderr)
+  const tuiPath = path.join(s.configDir, "tui.jsonc")
+  assert.deepEqual(readJSON(tuiPath).plugin, ["./claudia-model-manager"])
+  assert.ok(readJSON(s.cliPath).plugins.includes("./claudia-model-manager"))
+})
+
 for (const installer of ["install-claudia-orchestration.mjs", "install-claudia-light.mjs"]) {
   test(`${installer}: creates CLI image previews on fresh install`, (t) => {
     const s = setup(t)
