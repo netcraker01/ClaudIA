@@ -39,6 +39,13 @@ for med, and Opus 5.5 for high. `/claudia` lets the user override the model of
 the orchestrator and every subagent. The installer does not create model servers
 or external skills.
 
+The orchestrator uses OpenCode's native interactive `question` tool for
+clarifications, missing information, ambiguity, meaningful decisions, and
+authorization requests. It offers concrete options and waits for the answer,
+using the same interaction pattern as the primary `claudia` agent. It never
+renders decision menus as plain chat text. Workers return `NEEDS_INPUT` to the
+orchestrator instead of questioning the user directly.
+
 ## Runtime boundary
 
 The bounded task runtime described below implements schema/dependency/skill/
