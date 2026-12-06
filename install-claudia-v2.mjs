@@ -34,6 +34,11 @@ const skillContract = [
   "Always report: skill used or none, why, and any missing-skill proposal.",
   "Never create external skills or write outside the assigned task paths.",
 ]
+const toolUseContract = [
+  "Invoke tools only through the structured native tool calls available in the current turn.",
+  "Never invent, reconstruct, or write tool names or IDs in assistant text as a substitute for calling them; do not guess `mcp_*` aliases or change numeric suffixes.",
+  "If a tool call is rejected, do not narrate speculative self-corrections or retry guessed names. Retry at most once only when the current tool registry confirms the exact callable tool and one evidence-based correction; otherwise stop and report the exact error.",
+]
 function agent(name, level, model, description) {
   const isPrimary = level === "orchestrator"
   const rules = isPrimary
@@ -47,7 +52,7 @@ function agent(name, level, model, description) {
       { action: "subagent", resource: "*", effect: "deny" },
       { action: "skill", resource: "*", effect: "allow" },
     ]
-  return {
+  const configuredAgent = {
     mode: isPrimary ? "primary" : "subagent",
     model,
     description,
@@ -56,6 +61,8 @@ function agent(name, level, model, description) {
       : `You are a Claudia V2 ${level} worker. ${description} Do not invoke or delegate to subagents. Return NEEDS_INPUT to the orchestrator when information is missing; do not ask the user directly. ${skillContract.join(" ")}`,
     permissions: rules,
   }
+  configuredAgent.system = `${configuredAgent.system} ${toolUseContract.join(" ")}`
+  return configuredAgent
 }
 const configs = {
   balanced: {
