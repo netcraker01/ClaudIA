@@ -15,6 +15,8 @@ const bin = path.join(home, '.local/bin/claudia')
 const manifestPath = path.join(data, 'manifest.json')
 const lockPath = path.join(home, '.local/share/claudia.lock')
 const launcherText = '#!/bin/sh\nexec "$HOME/.local/share/claudia/active/claudia" "$@"\n'
+const keyManagerBin = path.join(home, '.local/bin/key-manager')
+const keyManagerLauncherText = '#!/bin/sh\nexec python3 "$HOME/.config/opencode/skills/key-manager/key-manager.py" "$@"\n'
 const packageRoots = new Set(['claudia','package-manifest.json','install-claudia-all.mjs','install-claudia-light.mjs','install-claudia-orchestration.mjs','install-claudia-v2.mjs','repair-claudia-engram.mjs','claudia-model-manager-v2','profiles','skills','docs','v2'])
 function allowedPackageFile(rel){return ['claudia','install-claudia-all.mjs','install-claudia-light.mjs','install-claudia-orchestration.mjs','install-claudia-v2.mjs','repair-claudia-engram.mjs','claudia-model-manager-v2/package.json','claudia-model-manager-v2/tui.tsx','claudia-model-manager-v2/installed-version.mjs','profiles/PROFILE-FORMAT.md','profiles/claudia-v2-balanced.json','profiles/claudia-v2-cloud.json','docs/claudia-v2.md','v2/runtime.mjs','v2/skills-index.yaml','v2/tasks.example.yaml','package-manifest.json'].includes(rel)||/^profiles\/claudia-[A-Za-z0-9._-]+\.json$/.test(rel)||['skills/terminal-browser/SKILL.md','skills/key-manager/SKILL.md','skills/key-manager/README.md','skills/key-manager/COMMANDS.md','skills/key-manager/key-manager.py'].includes(rel)}
 const requiredPackageFiles=['claudia','install-claudia-all.mjs','install-claudia-light.mjs','install-claudia-orchestration.mjs','install-claudia-v2.mjs','repair-claudia-engram.mjs','claudia-model-manager-v2/package.json','claudia-model-manager-v2/tui.tsx','claudia-model-manager-v2/installed-version.mjs','profiles/PROFILE-FORMAT.md','docs/claudia-v2.md','profiles/claudia-v2-balanced.json','profiles/claudia-v2-cloud.json','skills/terminal-browser/SKILL.md','skills/key-manager/SKILL.md','skills/key-manager/README.md','skills/key-manager/COMMANDS.md','skills/key-manager/key-manager.py']
@@ -113,6 +115,9 @@ async function install(version) {
     const owned=listFiles(stage)
     const oldTarget=fs.existsSync(active)?fs.readlinkSync(active):null
     const oldLauncher=fs.existsSync(bin)?fs.readFileSync(bin):null
+    assertNoSymlinkComponents(keyManagerBin)
+    if(fs.existsSync(keyManagerBin)&&(!fs.lstatSync(keyManagerBin).isFile()||fs.readFileSync(keyManagerBin,'utf8')!==keyManagerLauncherText))throw Error(`Refusing to replace existing command: ${keyManagerBin}`)
+    const keyManagerExisted=fs.existsSync(keyManagerBin)
     const managed=[cfg,tui,cli].map(p=>({path:p,bytes:fs.existsSync(p)?fs.readFileSync(p):null}))
     const filesBefore=captureFiles()
     let versionActivated=false
@@ -121,6 +126,7 @@ async function install(version) {
       versionActivated=true
       swapActive(versionDir)
       fs.mkdirSync(path.dirname(bin),{recursive:true}); atomicWrite(bin,launcherText); fs.chmodSync(bin,0o755)
+      atomicWrite(keyManagerBin,keyManagerLauncherText); fs.chmodSync(keyManagerBin,0o755)
       const p=spawnSync('node',[path.join(versionDir,'install-claudia-orchestration.mjs')],{stdio:'inherit'}); if(p.error||p.status!==0) throw Error('Claudia configuration installer failed')
       const v2Installer=path.join(versionDir,'install-claudia-v2.mjs')
       if(fs.existsSync(v2Installer)){const v2=spawnSync('node',[v2Installer,'install'],{stdio:'inherit'}); if(v2.error||v2.status!==0) throw Error('Claudia V2 installer failed; resolve the conflict above and rerun')}
@@ -129,11 +135,12 @@ async function install(version) {
       const hash=crypto.createHash('sha256')
       const managedFiles=filesBefore.flatMap(old=>{const installed=fs.existsSync(old.file)&&!fs.lstatSync(old.file).isSymbolicLink()?fs.readFileSync(old.file):null;if((old.bytes===null&&installed===null)||(old.bytes&&installed&&old.bytes.equals(installed)))return[];return[{path:old.file,prior:old.bytes?.toString('base64')??null,priorMode:old.mode,installedSha256:installed?crypto.createHash('sha256').update(installed).digest('hex'):null}]})
       const files=owned.map(rel=>({path:rel,sha256:crypto.createHash('sha256').update(fs.readFileSync(checkedFile(versionDir,rel))).digest('hex')}))
-      const manifest={version:tag,release:tag,files,versions:[...priorVersions,{version:tag,files}],launcher:{path:bin,sha256:hash.update(launcherText).digest('hex')},jsonOwned,managedFiles,nonRollbackable:['Engram and terminal-browser shared dependencies are additive prerequisites and remain after uninstall','Profiles created by the orchestration installer are not removed']}
+      const manifest={version:tag,release:tag,files,versions:[...priorVersions,{version:tag,files}],launcher:{path:bin,sha256:hash.update(launcherText).digest('hex')},keyManager:{path:keyManagerBin,sha256:crypto.createHash('sha256').update(keyManagerLauncherText).digest('hex')},jsonOwned,managedFiles,nonRollbackable:['Engram and terminal-browser shared dependencies are additive prerequisites and remain after uninstall','Profiles created by the orchestration installer are not removed']}
       atomicWrite(manifestPath,JSON.stringify(manifest,null,2)+'\n')
     } catch(e) {
       if(oldTarget)swapActive(path.resolve(data,oldTarget));else fs.rmSync(active,{force:true})
       if(oldLauncher)atomicWrite(bin,oldLauncher);else fs.rmSync(bin,{force:true})
+      if(!keyManagerExisted)fs.rmSync(keyManagerBin,{force:true})
       for(const item of managed){if(item.bytes)atomicWrite(item.path,item.bytes);else fs.rmSync(item.path,{force:true})}
       restoreFiles(filesBefore)
       if(versionActivated){for(const rel of owned.reverse()){const file=checkedFile(versionDir,rel);fs.rmSync(file,{force:true})}if(fs.existsSync(versionDir))for(const dir of listDirs(versionDir))try{fs.rmdirSync(dir)}catch{};try{fs.rmdirSync(versionDir)}catch{}}
@@ -151,6 +158,7 @@ function uninstall(){ if(!fs.existsSync(manifestPath)){console.log('No ClaudIA o
   for(const entry of m.files){const file=checkedFile(versionDir,entry.path);if(!fs.existsSync(file)||crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')!==entry.sha256)throw Error(`Preserving changed package file conflict: ${entry.path}`)}
   if(!fs.existsSync(bin)||!fs.existsSync(active))throw Error('Active pointer or launcher missing; preserving installation')
   const launcherStat=safe(bin),launcherHash=crypto.createHash('sha256').update(fs.readFileSync(bin)).digest('hex');if(!launcherStat.isFile()||launcherHash!==m.launcher.sha256)throw Error('Launcher changed by user; preserving conflict')
+  if(m.keyManager){if(m.keyManager.path!==keyManagerBin)throw Error('Invalid key-manager ownership record');if(fs.existsSync(keyManagerBin)){const keyStat=safe(keyManagerBin);if(!keyStat.isFile()||crypto.createHash('sha256').update(fs.readFileSync(keyManagerBin)).digest('hex')!==m.keyManager.sha256)throw Error('Key-manager command changed by user; preserving conflict')}}
   const activeStat=fs.lstatSync(active),activeLink=activeStat.isSymbolicLink()?fs.readlinkSync(active):null;if(!activeStat.isSymbolicLink()||path.resolve(data,activeLink)!==versionDir)throw Error('Active pointer changed by user; preserving conflict')
   const restores=[]
   for(const file of m.jsonOwned||[]){if(![path.join(home,'.config/opencode/opencode.json'),path.join(home,'.config/opencode/tui.jsonc'),path.join(home,'.config/opencode/cli.json')].includes(file.path))throw Error('Manifest contains an unowned config path');if(!fs.existsSync(file.path))continue;const obj=JSON.parse(fs.readFileSync(file.path,'utf8'));for(const change of file.changes||[]){if(!Array.isArray(change.path)||change.path.length===0||change.path.some(p=>typeof p!=='string'||/token|secret|password|credential|api.?key|private.?key|provider/i.test(p)))throw Error('Manifest contains an unsafe config key');const current=getAt(obj,change.path);if(current.exists!==change.afterExists||(current.exists&&crypto.createHash('sha256').update(JSON.stringify(current.value)).digest('hex')!==change.installedSha256))continue;setAt(obj,change.path,{exists:change.beforeExists,value:change.before})}restores.push({path:file.path,obj})}
@@ -164,6 +172,7 @@ function uninstall(){ if(!fs.existsSync(manifestPath)){console.log('No ClaudIA o
   const quarantined=[]
   quarantined.push(quarantineOwned(active,{dev:activeStat.dev,ino:activeStat.ino,mode:activeStat.mode,link:activeLink},'symlink',null))
   try{quarantined.push(quarantineOwned(bin,launcherStat,'file',m.launcher.sha256))}catch(error){const q=quarantined.pop();if(!fs.existsSync(active))fs.renameSync(q.path,active);throw error}
+  if(m.keyManager&&fs.existsSync(keyManagerBin))quarantined.push(quarantineOwned(keyManagerBin,safe(keyManagerBin),'file',m.keyManager.sha256))
   for(const item of restores)atomicWrite(item.path,`${JSON.stringify(item.obj,null,2)}\n`)
   for(const item of fileRestores){if(item.prior===null)fs.rmSync(item.path,{force:true});else{const tmp=`${item.path}.restore-${process.pid}`;fs.writeFileSync(tmp,Buffer.from(item.prior,'base64'),{mode:item.priorMode||0o600});fs.renameSync(tmp,item.path)}}
   for(let i=0;i<records.length;i++)for(const entry of [...records[i].files].reverse())removeVerifiedFile(versionDirs[i],entry)
